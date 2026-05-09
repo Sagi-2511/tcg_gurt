@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Geert's Pokémon Cards</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0D0D0D;
+      --accent: #D5FF40;
+      --surface: #141414;
+      --surface-2: #1C1C1C;
+      --border: rgba(255,255,255,0.06);
+      --text: #FFFFFF;
+      --muted: rgba(255,255,255,0.42);
+    }
+
+    html, body { height: 100%; }
+
+    body {
+      font-family: 'Poppins', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Ambient glow blobs */
+    .bg-glow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+    .bg-glow::before {
+      content: '';
+      position: absolute;
+      width: 600px; height: 600px;
+      top: -200px; left: -150px;
+      background: radial-gradient(circle, rgba(213,255,64,0.04) 0%, transparent 70%);
+    }
+    .bg-glow::after {
+      content: '';
+      position: absolute;
+      width: 500px; height: 500px;
+      bottom: -150px; right: -100px;
+      background: radial-gradient(circle, rgba(189,147,249,0.05) 0%, transparent 70%);
+    }
+
+    /* ─── TOP BAR ─── */
+    .top-bar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      padding: 16px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 50;
+    }
+
+    .progress-group { display: flex; flex-direction: column; gap: 6px; }
+
+    .progress-label {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .progress-label em {
+      font-style: normal;
+      color: var(--accent);
+    }
+
+    .progress-track {
+      width: 140px;
+      height: 2px;
+      background: rgba(255,255,255,0.07);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 99px;
+      transition: width 0.35s cubic-bezier(0.4,0,0.2,1);
+      box-shadow: 0 0 8px rgba(213,255,64,0.6);
+    }
+
+    .copy-btn {
+      font-family: 'Poppins', sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      padding: 9px 20px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(255,255,255,0.12);
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .copy-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(213,255,64,0.07);
+      box-shadow: 0 0 16px rgba(213,255,64,0.12);
+    }
+    .copy-btn.copied {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(213,255,64,0.07);
+    }
+
+    /* ─── STAGE ─── */
+    .stage {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      padding: 80px 20px 60px;
+      width: 100%;
+      max-width: 720px;
+    }
+
+    /* ─── NAV BUTTONS ─── */
+    .nav-btn {
+      flex-shrink: 0;
+      width: 46px; height: 46px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255,255,255,0.09);
+      background: rgba(255,255,255,0.02);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+      color: rgba(255,255,255,0.3);
+      flex-shrink: 0;
+    }
+    .nav-btn svg {
+      width: 18px; height: 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .nav-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(213,255,64,0.08);
+      box-shadow: 0 0 20px rgba(213,255,64,0.12);
+      transform: scale(1.08);
+    }
+    .nav-btn:active { transform: scale(0.94); }
+    .nav-btn:disabled {
+      opacity: 0.18;
+      cursor: default;
+      pointer-events: none;
+    }
+
+    /* ─── CARD VIEWPORT ─── */
+    .card-viewport {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .card-slider {
+      width: 100%;
+      max-width: 340px;
+    }
+
+    /* Fade out */
+    .card-slider.exit {
+      opacity: 0;
+      transform: scale(0.96) translateY(6px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    /* Directional enter animations */
+    @keyframes enterRight {
+      from { opacity: 0; transform: translateX(48px) scale(0.96); }
+      to   { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes enterLeft {
+      from { opacity: 0; transform: translateX(-48px) scale(0.96); }
+      to   { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    .card-slider.enter-right { animation: enterRight 0.28s cubic-bezier(0.34,1.26,0.64,1) forwards; }
+    .card-slider.enter-left  { animation: enterLeft  0.28s cubic-bezier(0.34,1.26,0.64,1) forwards; }
+
+    /* ─── CARD DISPLAY ─── */
+    .card-display {
+      background: var(--surface);
+      border-radius: 22px;
+      border: 1px solid var(--border);
+      padding: 24px 20px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.7);
+    }
+
+    /* Perspective tilt wrapper */
+    .card-tilt {
+      transform: perspective(900px) rotateY(-4deg) rotateX(3deg);
+      transform-style: preserve-3d;
+      transition: transform 0.5s cubic-bezier(0.4,0,0.2,1);
+      cursor: pointer;
+    }
+    .card-tilt:hover {
+      transform: perspective(900px) rotateY(0deg) rotateX(0deg) scale(1.025);
+    }
+
+    /* Holo shimmer ring (3px gradient border) */
+    .holo-ring {
+      border-radius: 16px;
+      line-height: 0;
+    }
+    .holo-ring.is-holo {
+      padding: 3px;
+      background: linear-gradient(135deg, #ff79c6, #bd93f9, #8be9fd, #50fa7b, #f1fa8c, #ffb86c, #ff79c6);
+      background-size: 350% 350%;
+      animation: holoSpin 2.5s linear infinite;
+      box-shadow:
+        0 0 28px rgba(255,121,198,0.55),
+        0 0 55px rgba(189,147,249,0.3),
+        0 0 90px rgba(139,233,253,0.15);
+    }
+    @keyframes holoSpin {
+      0%   { background-position: 0% 50%; }
+      50%  { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    /* Inner clip + image */
+    .card-img-inner {
+      border-radius: 13px;
+      overflow: hidden;
+      background: #0a0a0a;
+      position: relative;
+      width: 252px;
+      height: 352px;
+    }
+    .card-img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: opacity 0.25s ease;
+    }
+    .card-img.loading { opacity: 0; }
+    .card-img.loaded  { opacity: 1; }
+
+    /* Shimmer overlay for holos */
+    .shimmer-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        115deg,
+        transparent 25%,
+        rgba(255,255,255,0.04) 45%,
+        rgba(255,255,255,0.10) 50%,
+        rgba(255,255,255,0.04) 55%,
+        transparent 75%
+      );
+      background-size: 250% 250%;
+      animation: shimmer 3.5s ease-in-out infinite;
+      pointer-events: none;
+      opacity: 0;
+    }
+    .is-holo .shimmer-overlay { opacity: 1; }
+    @keyframes shimmer {
+      0%, 100% { background-position: -100% center; }
+      50%       { background-position: 200% center; }
+    }
+
+    /* ─── PRICE TAG ─── */
+    .price-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      padding-left: 12px;
+    }
+
+    /* Thread hole */
+    .price-row::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      width: 12px; height: 12px;
+      border-radius: 50%;
+      background: var(--bg);
+      border: 2px solid rgba(0,0,0,0.25);
+      z-index: 1;
+    }
+
+    .price-tag {
+      background: var(--accent);
+      color: #080808;
+      font-size: 36px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      padding: 12px 28px 12px 22px;
+      border-radius: 4px 12px 12px 4px;
+      position: relative;
+      min-width: 150px;
+      text-align: center;
+      box-shadow:
+        0 0 0 1px rgba(0,0,0,0.08),
+        0 4px 20px rgba(213,255,64,0.45),
+        0 8px 40px rgba(213,255,64,0.2);
+    }
+
+    /* Notch cutout on left side of price tag */
+    .price-tag::before {
+      content: '';
+      position: absolute;
+      left: -7px; top: 50%;
+      transform: translateY(-50%);
+      width: 14px; height: 14px;
+      background: var(--surface);
+      border-radius: 50%;
+    }
+
+    /* ─── NAME & CHIPS ─── */
+    .card-name {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      text-align: center;
+      line-height: 1.2;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      justify-content: center;
+    }
+    .chip {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      padding: 5px 13px;
+      border-radius: 999px;
+      border: 1px solid;
+    }
+    .chip-set {
+      background: rgba(255,255,255,0.04);
+      border-color: rgba(255,255,255,0.09);
+      color: rgba(255,255,255,0.5);
+    }
+    .chip-number {
+      background: rgba(255,255,255,0.04);
+      border-color: rgba(255,255,255,0.09);
+      color: rgba(255,255,255,0.4);
+    }
+    .chip-condition {
+      background: rgba(213,255,64,0.07);
+      border-color: rgba(213,255,64,0.22);
+      color: rgba(213,255,64,0.85);
+    }
+    .chip-holo {
+      background: rgba(255,121,198,0.08);
+      border-color: rgba(255,121,198,0.32);
+      color: #ff79c6;
+    }
+    .chip-reverse {
+      background: rgba(139,233,253,0.08);
+      border-color: rgba(139,233,253,0.32);
+      color: #8be9fd;
+    }
+    .chip-regular {
+      background: rgba(255,255,255,0.03);
+      border-color: rgba(255,255,255,0.08);
+      color: rgba(255,255,255,0.35);
+    }
+
+    /* ─── BOTTOM HINT ─── */
+    .bottom-hint {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 50;
+    }
+    .key-cap {
+      width: 28px; height: 28px;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.09);
+      background: rgba(255,255,255,0.03);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      color: rgba(255,255,255,0.2);
+    }
+    .hint-label {
+      font-size: 10.5px;
+      letter-spacing: 0.05em;
+      color: rgba(255,255,255,0.18);
+    }
+
+    /* ─── TOAST ─── */
+    .toast {
+      position: fixed;
+      bottom: 62px;
+      left: 50%;
+      transform: translateX(-50%) translateY(8px);
+      background: var(--accent);
+      color: #080808;
+      font-family: 'Poppins', sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 10px 22px;
+      border-radius: 999px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      white-space: nowrap;
+      z-index: 200;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+<div class="bg-glow"></div>
+
+<!-- Top bar -->
+<div class="top-bar">
+  <div class="progress-group">
+    <div class="progress-label">Card <em id="curNum">1</em> of <em id="totNum">50</em></div>
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill" style="width:2%"></div>
+    </div>
+  </div>
+  <button class="copy-btn" id="copyBtn">Copy list</button>
+</div>
+
+<!-- Main stage -->
+<div class="stage">
+  <button class="nav-btn" id="prevBtn" aria-label="Previous card">
+    <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+  </button>
+
+  <div class="card-viewport">
+    <div class="card-slider" id="cardSlider">
+      <div class="card-display">
+
+        <!-- Image with tilt + holo ring -->
+        <div class="card-tilt" id="cardTilt">
+          <div class="holo-ring" id="holoRing">
+            <div class="card-img-inner">
+              <img class="card-img loading" id="cardImg" src="" alt="">
+              <div class="shimmer-overlay"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Price sticker -->
+        <div class="price-row">
+          <div class="price-tag" id="priceTag">€0.00</div>
+        </div>
+
+        <!-- Name -->
+        <div class="card-name" id="cardName">—</div>
+
+        <!-- Chips -->
+        <div class="chips" id="chips"></div>
+
+      </div>
+    </div>
+  </div>
+
+  <button class="nav-btn" id="nextBtn" aria-label="Next card">
+    <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+  </button>
+</div>
+
+<!-- Bottom keyboard hint -->
+<div class="bottom-hint">
+  <div class="key-cap">←</div>
+  <span class="hint-label">swipe or use arrow keys</span>
+  <div class="key-cap">→</div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast">✓ List copied to clipboard</div>
+
+<script>
+const CARDS = [
+  { file: "honchkrow",      name: "Honchkrow",                 number: "29/147",  set: "Supreme Victors",      condition: "Lightly Played", price: "€0.90",   print: "Regular" },
+  { file: "Murkrow",        name: "Murkrow",                   number: "72/147",  set: "Supreme Victors",      condition: "Lightly Played", price: "€0.50",   print: "Regular" },
+  { file: "Sableye",        name: "Sableye G",                 number: "41/147",  set: "Supreme Victors",      condition: "Lightly Played", price: "€1.00",   print: "Regular" },
+  { file: "Rotom",          name: "Rotom",                     number: "82/147",  set: "Supreme Victors",      condition: "Lightly Played", price: "€0.25",   print: "Regular" },
+  { file: "Plusle",         name: "Plusle",                    number: "76/147",  set: "Supreme Victors",      condition: "Good",           price: "€3.00",   print: "Regular" },
+  { file: "Garchomp C",     name: "Garchomp C",                number: "60/147",  set: "Supreme Victors",      condition: "Lightly Played", price: "€2.50",   print: "Regular" },
+  { file: "Paras",          name: "Paras",                     number: "119/147", set: "Supreme Victors",      condition: "30-day average", price: "€1.16",   print: "Reverse Holo" },
+  { file: "Pikachu_regular",name: "Pikachu",                   number: "120/147", set: "Supreme Victors",      condition: "30-day average", price: "€22.04",  print: "Reverse Holo" },
+  { file: "Pikachu_reverse",name: "Pikachu",                   number: "120/147", set: "Supreme Victors",      condition: "Good",           price: "€1.00",   print: "Regular" },
+  { file: "Bidoof",         name: "Bidoof",                    number: "91/147",  set: "Supreme Victors",      condition: "30-day average", price: "€1.20",   print: "Reverse Holo" },
+  { file: "Rhyperior",      name: "Rhyperior",                 number: "10/147",  set: "Supreme Victors",      condition: "Excellent",      price: "€4.00",   print: "Reverse Holo" },
+  { file: "Articuno",       name: "Articuno",                  number: "16/147",  set: "Supreme Victors",      condition: "Played",         price: "€8.46",   print: "Reverse Holo" },
+  { file: "Shendinja",      name: "Shedinja",                  number: "44/147",  set: "Supreme Victors",      condition: "30-day average", price: "€2.44",   print: "Reverse Holo" },
+  { file: "Tyranitar ex",   name: "Tyranitar ex Delta Species",number: "99/101",  set: "EX Dragon Frontiers",  condition: "Poor",           price: "€24.00",  print: "Holo" },
+  { file: "Ivysaur",        name: "Ivysaur",                   number: "35/100",  set: "EX Crystal Guardians", condition: "Lightly Played", price: "€15.70",  print: "Reverse Holo" },
+  { file: "Minun",          name: "Minun",                     number: "32/132",  set: "Secret Wonders",       condition: "Lightly Played", price: "€2.50",   print: "Reverse Holo" },
+  { file: "Starly",         name: "Starly",                    number: "75/100",  set: "Majestic Dawn",        condition: "Played",         price: "€0.30",   print: "Reverse Holo" },
+  { file: "Elekid",         name: "Elekid",                    number: "48/130",  set: "Diamond & Pearl",      condition: "Lightly Played", price: "€6.93",   print: "Reverse Holo" },
+  { file: "Shellos",        name: "Shellos",                   number: "79/111",  set: "Rising Rivals",        condition: "30-day average", price: "€4.45",   print: "Reverse Holo" },
+  { file: "Drapion",        name: "Drapion",                   number: "23/130",  set: "Diamond & Pearl",      condition: "Played",         price: "€1.00",   print: "Reverse Holo" },
+  { file: "Growlithe",      name: "Growlithe",                 number: "63/111",  set: "Rising Rivals",        condition: "Good",           price: "€5.00",   print: "Reverse Holo" },
+  { file: "Gulpin",         name: "Gulpin",                    number: "40/99",   set: "Arceus",               condition: "Good",           price: "€0.40",   print: "Reverse Holo" },
+  { file: "Breloom",        name: "Breloom",                   number: "45/132",  set: "Secret Wonders",       condition: "Lightly Played", price: "€1.25",   print: "Reverse Holo" },
+  { file: "Nidoking",       name: "Nidoking",                  number: "34/132",  set: "Secret Wonders",       condition: "Played",         price: "€1.00",   print: "Reverse Holo" },
+  { file: "Pichu",          name: "Pichu",                     number: "93/123",  set: "Mysterious Treasures", condition: "Played",         price: "€0.20",   print: "Regular" },
+  { file: "Darkrai",        name: "Darkrai",                   number: "3/100",   set: "Majestic Dawn",        condition: "Lightly Played", price: "€5.00",   print: "Holo" },
+  { file: "Infernape",      name: "Infernape",                 number: "5/130",   set: "Diamond & Pearl",      condition: "Lightly Played", price: "€0.85",   print: "Holo" },
+  { file: "Empoleon",       name: "Empoleon lv.X",             number: "120/130", set: "Diamond & Pearl",      condition: "Lightly Played", price: "€23.00",  print: "Holo" },
+  { file: "Tauros",         name: "Tauros",                    number: "12/100",  set: "EX Crystal Guardians", condition: "Lightly Played", price: "€3.45",   print: "Holo" },
+  { file: "Gyarados",       name: "Gyarados",                  number: "7/95",    set: "Call of Legends",      condition: "Good",           price: "€17.45",  print: "Holo" },
+  { file: "Arcanine",       name: "Arcanine",                  number: "1/111",   set: "Rising Rivals",        condition: "Good",           price: "€5.00",   print: "Holo" },
+  { file: "Swalot",         name: "Swalot",                    number: "9/99",    set: "Arceus",               condition: "Good",           price: "€1.00",   print: "Holo" },
+  { file: "Pikachu_pop",    name: "Pikachu",                   number: "15/17",   set: "Pop Series 9",         condition: "Lightly Played", price: "€5.00",   print: "Regular" },
+  { file: "Piplup",         name: "Piplup",                    number: "16/17",   set: "Pop Series 9",         condition: "Good",           price: "€0.80",   print: "Regular" },
+  { file: "Chimchar",       name: "Chimchar",                  number: "13/17",   set: "Pop Series 9",         condition: "Lightly Played", price: "€0.10",   print: "Regular" },
+  { file: "Jolteo",         name: "Jolteon",                   number: "23/100",  set: "Majestic Dawn",        condition: "Played",         price: "€2.85",   print: "Reverse Holo" },
+  { file: "Raichu",         name: "Raichu",                    number: "27/99",   set: "Arceus",               condition: "Played",         price: "€3.39",   print: "Reverse Holo" },
+  { file: "Eeveee",         name: "Eevee",                     number: "63/100",  set: "Majestic Dawn",        condition: "Played",         price: "€20.00",  print: "Reverse Holo" },
+  { file: "Mime jr.",       name: "Mime Jr.",                   number: "DP22",    set: "Black Star Promo",     condition: "Played",         price: "€2.00",   print: "Holo" },
+  { file: "Cresselia",      name: "Cresselia",                  number: "DP51",    set: "Black Star Promo",     condition: "Good",           price: "€3.00",   print: "Holo" },
+  { file: "Uxie",           name: "Uxie",                      number: "18/123",  set: "Mysterious Treasures", condition: "Good",           price: "€1.59",   print: "Holo" },
+  { file: "Manaphy",        name: "Manaphy",                   number: "8/100",   set: "Majestic Dawn",        condition: "Lightly Played", price: "€0.90",   print: "Holo" },
+  { file: "Toxicroak",      name: "Toxicroak",                 number: "11/99",   set: "Arceus",               condition: "Lightly Played", price: "€1.88",   print: "Holo" },
+  { file: "Salamence",      name: "Salamence",                 number: "8/99",    set: "Arceus",               condition: "Good",           price: "€2.30",   print: "Holo" },
+  { file: "Flygon",         name: "Flygon",                    number: "5/111",   set: "Rising Rivals",        condition: "Good",           price: "€1.20",   print: "Holo" },
+  { file: "Zapdos",         name: "Zapdos",                    number: "14/100",  set: "Majestic Dawn",        condition: "Lightly Played", price: "€2.50",   print: "Holo" },
+  { file: "Garchomp C lvX", name: "Garchomp C lv.X",           number: "DP46",    set: "Black Star Promo",     condition: "Good",           price: "€11.00",  print: "Holo", ext: "png" },
+  { file: "Charizard G lvX",name: "Charizard G lv.X",          number: "DP45",    set: "Black Star Promo",     condition: "Played",         price: "€19.99",  print: "Holo", ext: "png" },
+  { file: "Rayquaza C lvX", name: "Rayquaza C lv.X",           number: "DP47",    set: "Black Star Promo",     condition: "Played",         price: "€10.00",  print: "Holo", ext: "png" },
+  { file: "Zapdos_150",     name: "Zapdos",                    number: "150/147", set: "Supreme Victors",      condition: "Good",           price: "€100.00", print: "Holo" },
+];
+
+// ── DOM refs ──
+const curNumEl     = document.getElementById('curNum');
+const totNumEl     = document.getElementById('totNum');
+const progressFill = document.getElementById('progressFill');
+const cardSlider   = document.getElementById('cardSlider');
+const holoRing     = document.getElementById('holoRing');
+const cardImg      = document.getElementById('cardImg');
+const priceTag     = document.getElementById('priceTag');
+const cardNameEl   = document.getElementById('cardName');
+const chipsEl      = document.getElementById('chips');
+const prevBtn      = document.getElementById('prevBtn');
+const nextBtn      = document.getElementById('nextBtn');
+const copyBtn      = document.getElementById('copyBtn');
+const toastEl      = document.getElementById('toast');
+
+let current   = 0;
+let animating = false;
+
+totNumEl.textContent = CARDS.length;
+
+function printChipClass(print) {
+  if (print === 'Holo')         return 'chip-holo';
+  if (print === 'Reverse Holo') return 'chip-reverse';
+  return 'chip-regular';
+}
+
+function render() {
+  const c = CARDS[current];
+
+  // Progress
+  curNumEl.textContent = current + 1;
+  progressFill.style.width = ((current + 1) / CARDS.length * 100) + '%';
+
+  // Nav states
+  prevBtn.disabled = current === 0;
+  nextBtn.disabled = current === CARDS.length - 1;
+
+  // Image — set handlers before src to avoid cached-response race condition
+  cardImg.classList.add('loading');
+  cardImg.classList.remove('loaded');
+  cardImg.alt = c.name;
+  cardImg.onload  = () => { cardImg.classList.remove('loading'); cardImg.classList.add('loaded'); };
+  cardImg.onerror = () => {
+    cardImg.onerror = null;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="252" height="352">
+      <rect width="252" height="352" rx="8" fill="#1a1a1a"/>
+      <text x="126" y="166" font-family="Poppins,sans-serif" font-size="14" font-weight="600"
+        fill="rgba(255,255,255,0.25)" text-anchor="middle" dominant-baseline="middle">${c.name}</text>
+      <text x="126" y="192" font-family="Poppins,sans-serif" font-size="11"
+        fill="rgba(255,255,255,0.12)" text-anchor="middle" dominant-baseline="middle">image not found</text>
+    </svg>`;
+    cardImg.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    cardImg.classList.remove('loading');
+    cardImg.classList.add('loaded');
+  };
+  cardImg.src = `./Assets/${c.file}.${c.ext || 'jpg'}?v=2`;
+
+  // Holo ring
+  holoRing.classList.toggle('is-holo', c.print === 'Holo');
+
+  // Price
+  priceTag.textContent = c.price;
+
+  // Name
+  cardNameEl.textContent = c.name;
+
+  // Chips
+  chipsEl.innerHTML =
+    `<span class="chip chip-set">${c.set}</span>` +
+    `<span class="chip chip-number">#${c.number}</span>` +
+    `<span class="chip chip-condition">${c.condition}</span>` +
+    `<span class="chip ${printChipClass(c.print)}">${c.print}</span>`;
+}
+
+function navigate(dir) {
+  if (animating) return;
+  const next = dir === 'next' ? current + 1 : current - 1;
+  if (next < 0 || next >= CARDS.length) return;
+
+  animating = true;
+
+  // Exit: fade + scale down
+  cardSlider.classList.add('exit');
+
+  setTimeout(() => {
+    current = next;
+    render();
+
+    // Snap back without transition, then enter with animation
+    cardSlider.style.transition = 'none';
+    cardSlider.classList.remove('exit');
+    void cardSlider.offsetWidth; // force reflow
+
+    cardSlider.style.transition = '';
+    cardSlider.classList.add(dir === 'next' ? 'enter-right' : 'enter-left');
+
+    setTimeout(() => {
+      cardSlider.classList.remove('enter-right', 'enter-left');
+      animating = false;
+    }, 300);
+  }, 180);
+}
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') navigate('next');
+  if (e.key === 'ArrowLeft')  navigate('prev');
+});
+
+// Buttons
+nextBtn.addEventListener('click', () => navigate('next'));
+prevBtn.addEventListener('click', () => navigate('prev'));
+
+// Touch swipe
+let touchX = 0;
+document.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, { passive: true });
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - touchX;
+  if (Math.abs(dx) > 44) navigate(dx < 0 ? 'next' : 'prev');
+}, { passive: true });
+
+// Copy list
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  setTimeout(() => toastEl.classList.remove('show'), 2800);
+}
+
+copyBtn.addEventListener('click', () => {
+  const total = CARDS.reduce((sum, c) => {
+    const v = parseFloat(c.price.replace('€', ''));
+    return sum + (isNaN(v) ? 0 : v);
+  }, 0);
+
+  const lines = CARDS.map((c, i) =>
+    `${String(i + 1).padStart(2, ' ')}. ${c.name} — ${c.number} — ${c.set} — ${c.condition} — ${c.print} → ${c.price}`
+  ).join('\n');
+
+  const text = [
+    "Geert's Pokémon Cards",
+    '─'.repeat(52),
+    '',
+    lines,
+    '',
+    '─'.repeat(52),
+    `Total: €${total.toFixed(2)}  (${CARDS.length} cards)`,
+  ].join('\n');
+
+  navigator.clipboard.writeText(text)
+    .then(() => {
+      copyBtn.textContent = '✓ Copied!';
+      copyBtn.classList.add('copied');
+      showToast('✓ List copied to clipboard');
+      setTimeout(() => {
+        copyBtn.textContent = 'Copy list';
+        copyBtn.classList.remove('copied');
+      }, 2500);
+    })
+    .catch(() => showToast('⚠ Copy failed — try again'));
+});
+
+// Init
+render();
+</script>
+</body>
+</html>
